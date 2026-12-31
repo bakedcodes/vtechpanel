@@ -1,0 +1,53 @@
+version: "3.8"
+
+services:
+  db:
+    image: postgres:15-alpine
+    environment:
+      POSTGRES_USER: virtualtech
+      POSTGRES_PASSWORD: virtualtech
+      POSTGRES_DB: virtualtech
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    ports:
+      - "5432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U virtualtech"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  backend:
+    build: ./backend
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DB_HOST: db
+      DB_PORT: 5432
+      DB_USER: virtualtech
+      DB_PASSWORD: virtualtech
+      DB_NAME: virtualtech
+      DB_SSLMODE: disable
+      SERVER_PORT: 8080
+      ACCESS_TOKEN_SECRET: ${ACCESS_TOKEN_SECRET}
+      REFRESH_TOKEN_SECRET: ${REFRESH_TOKEN_SECRET}
+      BTCPAY_HOST: ${BTCPAY_HOST}
+      BTCPAY_API_KEY: ${BTCPAY_API_KEY}
+      BTCPAY_WEBHOOK_SECRET: ${BTCPAY_WEBHOOK_SECRET}
+    ports:
+      - "8080:8080"
+    restart: unless-stopped
+
+  panel:
+    build: ./panel
+    depends_on:
+      - backend
+    environment:
+      NEXT_PUBLIC_API_URL: http://backend:8080
+    ports:
+      - "3000:3000"
+    restart: unless-stopped
+
+volumes:
+  postgres_data:
