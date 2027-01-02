@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react"
 import { useAuth } from "@/contexts/auth-context"
 import { useRouter } from "next/navigation"
-import { CreditCard, ShieldCheck, Clock, Link as LinkIcon, Banknote } from "lucide-react"
+import { CreditCard, ShieldCheck, Clock, Link as LinkIcon, Banknote, CheckCircle } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
@@ -60,7 +60,7 @@ export default function BillingPage() {
               <p className="text-sm text-vintage-sepia">{user?.email}</p>
             </div>
             <Badge variant={isActive ? "online" : isPending ? "warning" : "offline"}>
-              {subscription?.status?.charAt(0).toUpperCase() + subscription?.status?.slice(1)}
+              {subscription?.status ? (subscription.status.charAt(0).toUpperCase() + subscription.status.slice(1)) : '—'}
             </Badge>
           </CardHeader>
           <CardContent className="grid md:grid-cols-3 gap-6 pt-0">

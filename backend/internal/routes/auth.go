@@ -131,6 +131,27 @@ func (h *AuthHandler) Register(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	http.SetCookie(w, &http.Cookie{
+		Name:     "vt_access_token",
+		Value:    accessToken,
+		Path:     "/",
+		Domain:   ".virtualtech.dev",
+		HttpOnly: true,
+		Secure:   true,
+		SameSite: http.SameSiteNoneMode,
+		MaxAge:   int(h.expiryAccess().Seconds()),
+	})
+	http.SetCookie(w, &http.Cookie{
+		Name:     "vt_refresh_token",
+		Value:    refreshToken,
+		Path:     "/",
+		Domain:   ".virtualtech.dev",
+		HttpOnly: true,
+		Secure:   true,
+		SameSite: http.SameSiteNoneMode,
+		MaxAge:   int(h.expiryRefresh().Seconds()),
+	})
+
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(RegisterResponse{
 		AccessToken:  accessToken,
@@ -168,6 +189,27 @@ func (h *AuthHandler) Login(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "error generating token", http.StatusInternalServerError)
 		return
 	}
+
+	http.SetCookie(w, &http.Cookie{
+		Name:     "vt_access_token",
+		Value:    accessToken,
+		Path:     "/",
+		Domain:   ".virtualtech.dev",
+		HttpOnly: true,
+		Secure:   true,
+		SameSite: http.SameSiteNoneMode,
+		MaxAge:   int(h.expiryAccess().Seconds()),
+	})
+	http.SetCookie(w, &http.Cookie{
+		Name:     "vt_refresh_token",
+		Value:    refreshToken,
+		Path:     "/",
+		Domain:   ".virtualtech.dev",
+		HttpOnly: true,
+		Secure:   true,
+		SameSite: http.SameSiteNoneMode,
+		MaxAge:   int(h.expiryRefresh().Seconds()),
+	})
 
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(TokenResponse{

@@ -21,7 +21,7 @@ import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
 import { Input } from "@/components/ui/input"
-import { getServer, sendCommand, type Server } from "@/lib/api"
+import { getServer, sendCommand, type Server, getServerPhishlets, getServerLures, getServerSessions, type PhishletInfo, type LureInfo, type SessionInfo } from "@/lib/api"
 import { toast } from "react-hot-toast"
 
 type Phishlet = { name: string; enabled: boolean; hostname: string }
@@ -30,6 +30,7 @@ type Session = { id: string; phishlet: string; username: string; password: strin
 
 export default function ServerPage() {
   const { id } = useParams()
+  const serverId = Array.isArray(id) ? id[0] : id
   const router = useRouter()
   const { user } = useAuth()
   const [server, setServer] = useState<Server | null>(null)
@@ -41,18 +42,18 @@ export default function ServerPage() {
 
   useEffect(() => {
     loadServer()
-  }, [id])
+  }, [serverId])
 
   async function loadServer() {
-    if (!id) return
+    if (!serverId) return
     setLoading(true)
     try {
-      const srv = await getServer(id)
+      const srv = await getServer(serverId)
       setServer(srv)
-      // Load data via agent commands
-      await loadPhishlets(srv)
-      await loadLures(srv)
-      await loadSessions(srv)
+      // Load data via agent
+      await loadPhishlets()
+      await loadLures()
+      await loadSessions()
     } catch {
       toast.error("Failed to load server data")
     } finally {
@@ -60,36 +61,51 @@ export default function ServerPage() {
     }
   }
 
-  async function loadPhishlets(srv: Server) {
+  async function loadPhishlets() {
     try {
-      const res = await sendCommand(srv.server_id, "exec", JSON.stringify({ command: "phishlets", args: ["list"] }))
-      // Parse output - in real implementation this would parse evilginx output
-      setPhishlets([])
+      const data = await getServerPhishlets(serverId!)
+      setPhishlets(data.map((p: PhishletInfo) => ({
+        name: p.name,
+        enabled: p.status === "enabled",
+        hostname: p.hostname,
+      })))
     } catch {
       // silent
     }
   }
 
-  async function loadLures(srv: Server) {
+  async function loadLures() {
     try {
-      await sendCommand(srv.server_id, "exec", JSON.stringify({ command: "lures", args: ["list"] }))
-      setLures([])
+      const data = await getServerLures(serverId!)
+      setLures(data.map((l: LureInfo) => ({
+        id: l.id,
+        name: l.id,
+        phishlet: l.phishlet,
+        hostname: l.hostname || "",
+        url: l.url || "",
+      })))
     } catch {
       // silent
     }
   }
 
-  async function loadSessions(srv: Server) {
+  async function loadSessions() {
     try {
-      await sendCommand(srv.server_id, "exec", JSON.stringify({ command: "sessions", args: ["list"] }))
-      setSessions([])
+      const data = await getServerSessions(serverId!)
+      setSessions(data.map((s: SessionInfo) => ({
+        id: s.id,
+        phishlet: s.phishlet || "",
+        username: s.username || "",
+        password: s.password || "",
+        timestamp: s.created_at || "",
+      })))
     } catch {
       // silent
     }
   }
 
   async function handleAction(type: string, args: string) {
-    if (!id || !server) return
+    if (!serverId || !server) return
     setRefreshing(true)
     try {
       await sendCommand(server.server_id, type, args)
@@ -175,7 +191,7 @@ export default function ServerPage() {
                     ))
                   ) : (
                     <tr>
-                      <td colSpan="4" className="py-8 text-center text-vintage-sepia">
+                      <td colSpan={4} className="py-8 text-center text-vintage-sepia">
                         No phishlets configured. Use the agent to import phishlets.
                       </td>
                     </tr>
@@ -274,7 +290,7 @@ export default function ServerPage() {
                   ))
                 ) : (
                   <tr>
-                    <td colSpan="5" className="py-8 text-center text-vintage-sepia">
+                    <td colSpan={5} className="py-8 text-center text-vintage-sepia">
                       No captured sessions yet.
                     </td>
                   </tr>

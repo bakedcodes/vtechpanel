@@ -4,7 +4,7 @@ import { useState } from "react"
 import { useRouter } from "next/navigation"
 import Link from "next/link"
 import { useForm } from "react-hook-form"
-import { Loader2, Mail, Lock, LockKey, ArrowRight } from "lucide-react"
+import { Loader2, Mail, Lock, ArrowRight } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card"
@@ -26,6 +26,7 @@ export default function LoginPage() {
       const res = await fetch(`${process.env.NEXT_PUBLIC_API_URL || "http://localhost:8080"}/api/auth/login`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
+        credentials: "include",
         body: JSON.stringify(data),
       })
 
@@ -99,7 +100,7 @@ export default function LoginPage() {
             {isLoading ? (
               <Loader2 className="w-5 h-5 mr-2 animate-spin" />
             ) : (
-              <LockKey size={20} className="mr-2" />
+              <Lock size={20} className="mr-2" />
             )}
             Sign in
           </Button>

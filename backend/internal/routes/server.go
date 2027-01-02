@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"time"
 
 	"github.com/kgretzky/evilginx2/backend/internal/db"
 	"github.com/kgretzky/evilginx2/backend/internal/middleware"
@@ -38,8 +39,9 @@ type SendCommandRequest struct {
 }
 
 type SendCommandResponse struct {
-	CommandID string `json:"command_id"`
-	Status    string `json:"status"` // sent, queued, failed
+	CommandID string                 `json:"command_id"`
+	Status    string                 `json:"status"` // sent, queued, failed
+	Result    map[string]interface{} `json:"result,omitempty"`
 }
 
 func (h *ServerHandler) ListServers(w http.ResponseWriter, r *http.Request) {
@@ -90,7 +92,7 @@ func (h *ServerHandler) GetServer(w http.ResponseWriter, r *http.Request) {
 	json.NewEncoder(w).Encode(srv)
 }
 
-// SendCommand sends a command to the customer's assigned server agent
+// SendCommand sends a command to the customer's assigned server agent and waits for the result
 func (h *ServerHandler) SendCommand(w http.ResponseWriter, r *http.Request) {
 	serverID := r.PathValue("id")
 	if serverID == "" {
@@ -129,28 +131,177 @@ func (h *ServerHandler) SendCommand(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	ac, found := h.agentManager.Get(serverID)
+	_, found := h.agentManager.Get(serverID)
 	if !found {
-		// Agent not connected - command will be delivered when agent reconnects
-		// For now, return queued status
+		// Agent not connected - command cannot be delivered
 		w.Header().Set("Content-Type", "application/json")
 		json.NewEncoder(w).Encode(SendCommandResponse{
 			CommandID: commandID,
-			Status:    "queued",
+			Status:    "failed",
 		})
 		return
 	}
 
-	select {
-	case ac.Send <- data:
+	// Send command and wait for result (up to 30 seconds)
+	result, err := h.agentManager.SendCommandWithResult(serverID, data, 30*time.Second)
+	if err != nil {
 		w.Header().Set("Content-Type", "application/json")
 		json.NewEncoder(w).Encode(SendCommandResponse{
 			CommandID: commandID,
-			Status:    "sent",
+			Status:    "failed",
 		})
-	default:
-		http.Error(w, "agent connection busy", http.StatusServiceUnavailable)
+		return
 	}
+
+	w.Header().Set("Content-Type", "application/json")
+	json.NewEncoder(w).Encode(SendCommandResponse{
+		CommandID: commandID,
+		Status:    "sent",
+		Result:    result,
+	})
+}
+
+// GetServerPhishlets fetches phishlets from the customer's server agent
+func (h *ServerHandler) GetServerPhishlets(w http.ResponseWriter, r *http.Request) {
+	serverID := r.PathValue("id")
+	if serverID == "" {
+		http.Error(w, "server id required", http.StatusBadRequest)
+		return
+	}
+
+	customerID, ok := middleware.CustomerIDFromContext(r.Context())
+	if !ok {
+		http.Error(w, "unauthorized", http.StatusUnauthorized)
+		return
+	}
+
+	if !h.store.VerifyServerOwnership(serverID, customerID) {
+		http.Error(w, "server not found or access denied", http.StatusNotFound)
+		return
+	}
+
+	// Send get_status command to agent to retrieve phishlets
+	cmd := map[string]interface{}{
+		"id":  uuid.New().String(),
+		"type": "get_status",
+		"args": "{}",
+	}
+	data, err := json.Marshal(cmd)
+	if err != nil {
+		http.Error(w, "error encoding command", http.StatusInternalServerError)
+		return
+	}
+
+	result, err := h.agentManager.SendCommandWithResult(serverID, data, 30*time.Second)
+	if err != nil {
+		w.Header().Set("Content-Type", "application/json")
+		json.NewEncoder(w).Encode(map[string]interface{}{
+			"error":   err.Error(),
+			"phishlets": []interface{}{},
+		})
+		return
+	}
+
+	w.Header().Set("Content-Type", "application/json")
+	json.NewEncoder(w).Encode(result)
+}
+
+// GetServerLures fetches lures from the customer's server agent
+func (h *ServerHandler) GetServerLures(w http.ResponseWriter, r *http.Request) {
+	serverID := r.PathValue("id")
+	if serverID == "" {
+		http.Error(w, "server id required", http.StatusBadRequest)
+		return
+	}
+
+	customerID, ok := middleware.CustomerIDFromContext(r.Context())
+	if !ok {
+		http.Error(w, "unauthorized", http.StatusUnauthorized)
+		return
+	}
+
+	if !h.store.VerifyServerOwnership(serverID, customerID) {
+		http.Error(w, "server not found or access denied", http.StatusNotFound)
+		return
+	}
+
+	// Send exec lures list command to agent
+	args, _ := json.Marshal(map[string]interface{}{
+		"command": "lures",
+		"args":    []string{"list"},
+	})
+	cmd := map[string]interface{}{
+		"id":  uuid.New().String(),
+		"type": "exec",
+		"args": string(args),
+	}
+	data, err := json.Marshal(cmd)
+	if err != nil {
+		http.Error(w, "error encoding command", http.StatusInternalServerError)
+		return
+	}
+
+	result, err := h.agentManager.SendCommandWithResult(serverID, data, 30*time.Second)
+	if err != nil {
+		w.Header().Set("Content-Type", "application/json")
+		json.NewEncoder(w).Encode(map[string]interface{}{
+			"error":  err.Error(),
+			"lures":  []interface{}{},
+		})
+		return
+	}
+
+	w.Header().Set("Content-Type", "application/json")
+	json.NewEncoder(w).Encode(result)
+}
+
+// GetServerSessions fetches captured sessions from the customer's server agent
+func (h *ServerHandler) GetServerSessions(w http.ResponseWriter, r *http.Request) {
+	serverID := r.PathValue("id")
+	if serverID == "" {
+		http.Error(w, "server id required", http.StatusBadRequest)
+		return
+	}
+
+	customerID, ok := middleware.CustomerIDFromContext(r.Context())
+	if !ok {
+		http.Error(w, "unauthorized", http.StatusUnauthorized)
+		return
+	}
+
+	if !h.store.VerifyServerOwnership(serverID, customerID) {
+		http.Error(w, "server not found or access denied", http.StatusNotFound)
+		return
+	}
+
+	// Send exec sessions list command to agent
+	args, _ := json.Marshal(map[string]interface{}{
+		"command": "sessions",
+		"args":    []string{"list"},
+	})
+	cmd := map[string]interface{}{
+		"id":  uuid.New().String(),
+		"type": "exec",
+		"args": string(args),
+	}
+	data, err := json.Marshal(cmd)
+	if err != nil {
+		http.Error(w, "error encoding command", http.StatusInternalServerError)
+		return
+	}
+
+	result, err := h.agentManager.SendCommandWithResult(serverID, data, 30*time.Second)
+	if err != nil {
+		w.Header().Set("Content-Type", "application/json")
+		json.NewEncoder(w).Encode(map[string]interface{}{
+			"error":    err.Error(),
+			"sessions": []interface{}{},
+		})
+		return
+	}
+
+	w.Header().Set("Content-Type", "application/json")
+	json.NewEncoder(w).Encode(result)
 }
 
 func (h *ServerHandler) InsertServer(w http.ResponseWriter, r *http.Request) {

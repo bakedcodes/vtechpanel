@@ -66,6 +66,11 @@ func main() {
 	// Command endpoint (rate limited stricter)
 	mux.Handle("POST /api/servers/{id}/command", middleware.Auth(jwtMgr)(middleware.RateLimit(apiLimiter)(http.HandlerFunc(serverHandler.SendCommand))))
 
+	// Agent data endpoints (real-time from evilginx2 via agent)
+	mux.Handle("GET /api/servers/{id}/phishlets", middleware.Auth(jwtMgr)(middleware.RateLimit(apiLimiter)(http.HandlerFunc(serverHandler.GetServerPhishlets))))
+	mux.Handle("GET /api/servers/{id}/lures", middleware.Auth(jwtMgr)(middleware.RateLimit(apiLimiter)(http.HandlerFunc(serverHandler.GetServerLures))))
+	mux.Handle("GET /api/servers/{id}/sessions", middleware.Auth(jwtMgr)(middleware.RateLimit(apiLimiter)(http.HandlerFunc(serverHandler.GetServerSessions))))
+
 	// Admin/internal server onboarding (operator only — manual server provisioning)
 	mux.Handle("POST /api/internal/servers", middleware.RateLimit(authLimiter)(http.HandlerFunc(serverHandler.InsertServer)))
 	mux.Handle("POST /api/internal/servers/assign", middleware.RateLimit(authLimiter)(http.HandlerFunc(serverHandler.AssignServer)))
@@ -91,9 +96,17 @@ func main() {
 
 func withCORS(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Access-Control-Allow-Origin", "*")
+		origin := r.Header.Get("Origin")
+		if origin == "" {
+			origin = "https://panel.virtualtech.dev"
+		}
+
+		w.Header().Set("Access-Control-Allow-Origin", origin)
 		w.Header().Set("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS")
 		w.Header().Set("Access-Control-Allow-Headers", "Content-Type, Authorization")
+		w.Header().Set("Access-Control-Allow-Credentials", "true")
+		w.Header().Set("Access-Control-Max-Age", "86400")
+
 		if r.Method == http.MethodOptions {
 			w.WriteHeader(http.StatusNoContent)
 			return

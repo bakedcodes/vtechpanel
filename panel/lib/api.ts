@@ -61,6 +61,7 @@ export type MeResponse = {
 export type CommandResult = {
   command_id: string
   status: string
+  result?: any
 }
 
 export async function getMe(): Promise<MeResponse> {
@@ -88,6 +89,49 @@ export async function sendCommand(
     { type, args }
   )
   return res.data
+}
+
+// ===== Agent Data Endpoints (real-time from evilginx2) =====
+
+export type PhishletInfo = {
+  name: string
+  hostname: string
+  status: string
+  hidden?: boolean
+}
+
+export type LureInfo = {
+  id: string
+  phishlet: string
+  path: string
+  hostname?: string
+  url?: string
+}
+
+export type SessionInfo = {
+  id: string
+  username?: string
+  password?: string
+  phishlet?: string
+  login_url?: string
+  auth_status?: string
+  remote_ip?: string
+  created_at?: string
+}
+
+export async function getServerPhishlets(serverId: string): Promise<PhishletInfo[]> {
+  const res = await api.get<PhishletInfo[]>(`/api/servers/${serverId}/phishlets`)
+  return res.data || []
+}
+
+export async function getServerLures(serverId: string): Promise<LureInfo[]> {
+  const res = await api.get<LureInfo[]>(`/api/servers/${serverId}/lures`)
+  return res.data || []
+}
+
+export async function getServerSessions(serverId: string): Promise<SessionInfo[]> {
+  const res = await api.get<SessionInfo[]>(`/api/servers/${serverId}/sessions`)
+  return res.data || []
 }
 
 export async function getSubscription(): Promise<Subscription> {
